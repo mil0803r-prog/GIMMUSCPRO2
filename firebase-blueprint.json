@@ -1,63 +1,172 @@
 {
   "entities": {
     "UserProfile": {
-      "title": "User Profile",
-      "description": "Stores user demographic and fitness goal information.",
+      "title": "UserProfile",
+      "description": "User profile information and settings",
       "type": "object",
       "properties": {
-        "uid": { "type": "string", "description": "The unique Firebase Auth UID." },
-        "email": { "type": "string", "format": "email", "description": "User's email address." },
-        "name": { "type": "string", "description": "User's full name." },
-        "plan": { "type": "string", "enum": ["basic", "premium"], "description": "User's subscription plan." },
-        "currentWeek": { "type": "number", "description": "Current week of training." },
-        "workoutRoutine": { "type": "array", "description": "The user's weekly workout routine." },
-        "onboarded": { "type": "boolean", "description": "Whether the user has completed onboarding." },
-        "stats": { "type": "object", "description": "User's fitness statistics." },
-        "settings": { "type": "object", "description": "User's application settings." },
-        "dailyStats": { "type": "object", "description": "User's daily health stats." },
-        "createdAt": { "type": "string", "format": "date-time", "description": "When the profile was created." }
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "format": "email", "description": "User email address" },
+        "name": { "type": "string", "description": "User display name" },
+        "bodyType": { "type": "string", "enum": ["ecto", "meso"], "description": "User body type" },
+        "goal": { "type": "string", "description": "User fitness goal" },
+        "plan": { "type": "string", "enum": ["basic", "premium"], "description": "Subscription plan" },
+        "units": { "type": "string", "enum": ["kg", "lb"], "description": "Weight units" },
+        "geminiKey": { "type": "string", "description": "Google Gemini API Key" },
+        "openaiKey": { "type": "string", "description": "OpenAI API Key" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Account creation timestamp" }
       },
-      "required": ["uid", "email", "onboarded", "createdAt"]
+      "required": ["uid", "email", "bodyType", "plan"]
     },
-    "WorkoutHistory": {
-      "title": "Workout History",
-      "description": "Stores completed workouts for specific days.",
+    "WorkoutProgress": {
+      "title": "WorkoutProgress",
+      "description": "Individual exercise completion status",
       "type": "object",
       "properties": {
-        "userId": { "type": "string", "description": "The user who completed the workout." },
-        "date": { "type": "string", "format": "date", "description": "The date of the workout (YYYY-MM-DD)." },
-        "dayId": { "type": "string", "description": "The ID of the workout day from the routine." },
-        "completedExercises": { "type": "array", "description": "List of exercise IDs completed." },
-        "timestamp": { "type": "string", "format": "date-time", "description": "When the workout was logged." }
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "exerciseKey": { "type": "string", "description": "Unique key for the exercise (date-day-group-id)" },
+        "completed": { "type": "boolean", "description": "Whether the exercise is completed" },
+        "date": { "type": "string", "format": "date", "description": "Date of completion" }
       },
-      "required": ["userId", "date", "dayId", "completedExercises", "timestamp"]
+      "required": ["uid", "exerciseKey", "completed", "date"]
+    },
+    "CustomWorkout": {
+      "title": "CustomWorkout",
+      "description": "User-defined workout routines",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "day": { "type": "string", "description": "Day of the week" },
+        "groups": { "type": "array", "items": { "type": "object" }, "description": "Workout groups and exercises" }
+      },
+      "required": ["uid", "day", "groups"]
+    },
+    "Reminder": {
+      "title": "Reminder",
+      "description": "User-defined alarm or reminder",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "id": { "type": "string", "description": "Reminder ID" },
+        "on": { "type": "boolean", "description": "Whether the reminder is active" },
+        "name": { "type": "string", "description": "Reminder name" },
+        "time": { "type": "string", "description": "Time in HH:mm format" },
+        "date": { "type": "string", "description": "Optional date in YYYY-MM-DD format" },
+        "repeat": { "type": "string", "enum": ["once", "daily"], "description": "Repeat frequency" },
+        "msg": { "type": "string", "description": "Notification message" },
+        "icon": { "type": "string", "description": "Emoji icon" },
+        "notified": { "type": "boolean", "description": "Whether the notification was already triggered" }
+      },
+      "required": ["uid", "id", "on", "name", "time", "msg", "icon"]
+    },
+    "Hydration": {
+      "title": "Hydration",
+      "description": "Daily water intake tracking",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "date": { "type": "string", "format": "date", "description": "Date of tracking" },
+        "count": { "type": "number", "description": "Number of glasses consumed" },
+        "target": { "type": "number", "description": "Daily target number of glasses" }
+      },
+      "required": ["uid", "date", "count", "target"]
+    },
+    "Streak": {
+      "title": "Streak",
+      "description": "User activity streak tracking",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "current": { "type": "number", "description": "Current streak count" },
+        "lastUpdate": { "type": "string", "format": "date", "description": "Last date the streak was updated" }
+      },
+      "required": ["uid", "current", "lastUpdate"]
     },
     "PersonalRecord": {
-      "title": "Personal Record",
-      "description": "Stores the maximum weight or performance for an exercise.",
+      "title": "PersonalRecord",
+      "description": "User personal records for exercises",
       "type": "object",
       "properties": {
-        "userId": { "type": "string", "description": "The user who achieved the record." },
-        "exerciseName": { "type": "string", "description": "The name of the exercise." },
-        "value": { "type": "number", "description": "The weight or value achieved." },
-        "unit": { "type": "string", "description": "The unit (kg, lbs, reps)." },
-        "date": { "type": "string", "format": "date", "description": "When the record was achieved." }
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "exerciseId": { "type": "string", "description": "ID of the exercise" },
+        "exerciseName": { "type": "string", "description": "Name of the exercise" },
+        "weight": { "type": "number", "description": "Maximum weight lifted" },
+        "date": { "type": "string", "format": "date", "description": "Date the record was achieved" }
       },
-      "required": ["userId", "exerciseName", "value", "unit", "date"]
+      "required": ["uid", "exerciseId", "exerciseName", "weight", "date"]
+    },
+    "Goal": {
+      "title": "Goal",
+      "description": "User fitness goal",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "id": { "type": "string", "description": "Goal ID" },
+        "name": { "type": "string", "description": "Goal name" },
+        "type": { "type": "string", "description": "Goal type (weight, muscle, etc.)" },
+        "startVal": { "type": "number", "description": "Starting value" },
+        "targetVal": { "type": "number", "description": "Target value" },
+        "currentVal": { "type": "number", "description": "Current value" },
+        "dateStart": { "type": "string", "format": "date", "description": "Start date" },
+        "dateEnd": { "type": "string", "format": "date", "description": "Target end date" },
+        "notes": { "type": "string", "description": "Optional notes" },
+        "done": { "type": "boolean", "description": "Whether the goal is achieved" },
+        "createdAt": { "type": "number", "description": "Creation timestamp" }
+      },
+      "required": ["uid", "id", "name", "type", "startVal", "targetVal", "currentVal", "dateStart", "done", "createdAt"]
+    },
+    "ProgressImage": {
+      "title": "ProgressImage",
+      "description": "User progress photo and data",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "id": { "type": "string", "description": "Image ID" },
+        "url": { "type": "string", "description": "Base64 image data or URL" },
+        "date": { "type": "string", "format": "date", "description": "Date of the photo" },
+        "weight": { "type": "string", "description": "Weight at the time of the photo" },
+        "learning": { "type": "string", "description": "Notes or learnings" },
+        "annotations": { "type": "array", "items": { "type": "object" }, "description": "Image annotations" }
+      },
+      "required": ["uid", "id", "url", "date"]
     }
   },
   "firestore": {
-    "/users/{userId}": {
+    "/users/{uid}": {
       "schema": "UserProfile",
-      "description": "Collection of user profile documents."
+      "description": "Stores user profile data"
     },
-    "/users/{userId}/history/{historyId}": {
-      "schema": "WorkoutHistory",
-      "description": "History of completed workouts for a user."
+    "/progress/{progressId}": {
+      "schema": "WorkoutProgress",
+      "description": "Stores exercise completion status"
     },
-    "/users/{userId}/records/{recordId}": {
+    "/workouts/{workoutId}": {
+      "schema": "CustomWorkout",
+      "description": "Stores user-specific workout routines"
+    },
+    "/reminders/{reminderId}": {
+      "schema": "Reminder",
+      "description": "Stores user-specific alarms and reminders"
+    },
+    "/hydration/{hydrationId}": {
+      "schema": "Hydration",
+      "description": "Stores daily water intake"
+    },
+    "/streaks/{uid}": {
+      "schema": "Streak",
+      "description": "Stores user activity streak"
+    },
+    "/prs/{prId}": {
       "schema": "PersonalRecord",
-      "description": "Personal records for a user."
+      "description": "Stores exercise personal records"
+    },
+    "/goals/{goalId}": {
+      "schema": "Goal",
+      "description": "Stores user-specific fitness goals"
+    },
+    "/progress_images/{imageId}": {
+      "schema": "ProgressImage",
+      "description": "Stores user progress photos"
     }
   }
 }

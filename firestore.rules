@@ -1,32 +1,109 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-
     // ===============================================================
     // Assumed Data Model
     // ===============================================================
     //
     // Collection: users
-    // Document ID: {userId} (Firebase Auth UID)
+    // Document ID: {uid}
     // Fields:
-    //   - uid: string (required) - The unique Firebase Auth UID.
-    //   - email: string (required, email format) - User's email address.
-    //   - name: string (optional) - User's full name.
-    //   - plan: string (optional, enum: ["basic", "premium"]) - User's subscription plan.
-    //   - currentWeek: number (optional) - Current week of training.
-    //   - workoutRoutine: list (optional) - The user's weekly workout routine.
-    //   - onboarded: boolean (required) - Whether the user has completed onboarding.
-    //   - stats: map (optional) - User's fitness statistics.
-    //   - settings: map (optional) - User's application settings.
-    //   - dailyStats: map (optional) - User's daily health stats.
-    //   - createdAt: string (required, date-time format) - When the profile was created.
+    //   - uid: string (required, immutable) - Firebase Auth UID
+    //   - email: string (required, immutable, format: email) - User email
+    //   - name: string (optional, max 50 chars) - User display name
+    //   - bodyType: string (required, enum: ['ecto', 'meso']) - Body type
+    //   - goal: string (optional, max 200 chars) - Fitness goal
+    //   - plan: string (required, enum: ['basic', 'premium']) - Subscription plan
+    //   - units: string (required, enum: ['kg', 'lb']) - Weight units
+    //   - createdAt: timestamp (required, immutable) - Creation time
+    //
+    // Collection: progress
+    // Document ID: {progressId}
+    // Fields:
+    //   - uid: string (required, immutable) - Owner UID
+    //   - bodyType: string (required, immutable, enum: ['ecto', 'meso']) - Body type
+    //   - exerciseKey: string (required, immutable) - Unique key (date-day-group-id)
+    //   - completed: bool (required) - Completion status
+    //   - date: string (required, immutable, format: YYYY-MM-DD) - Date string
+    //
+    // Collection: workouts
+    // Document ID: {workoutId}
+    // Fields:
+    //   - uid: string (required, immutable) - Owner UID
+    //   - bodyType: string (required, immutable, enum: ['ecto', 'meso']) - Body type
+    //   - day: string (required, immutable) - Day of the week
+    //   - groups: list (required, max 10 groups) - Workout data
+    //
+    // Collection: reminders
+    // Document ID: {reminderId}
+    // Fields:
+    //   - uid: string (required, immutable) - Owner UID
+    //   - id: string (required, immutable) - Reminder ID
+    //   - on: bool (required) - Active status
+    //   - name: string (required, max 100 chars) - Reminder name
+    //   - time: string (required, format: HH:mm) - Notification time
+    //   - date: string (optional, format: YYYY-MM-DD) - Notification date
+    //   - msg: string (required, max 500 chars) - Message
+    //   - icon: string (required) - Emoji icon
+    //   - notified: bool (optional) - Triggered status
+    //
+    // Collection: hydration
+    // Document ID: {hydrationId}
+    // Fields:
+    //   - uid: string (required, immutable) - Owner UID
+    //   - date: string (required, immutable, format: YYYY-MM-DD) - Date string
+    //   - count: number (required) - Glasses count
+    //   - target: number (required) - Daily target
+    //
+    // Collection: streaks
+    // Document ID: {uid}
+    // Fields:
+    //   - uid: string (required, immutable) - Owner UID
+    //   - current: number (required) - Current streak
+    //   - lastUpdate: string (required, format: YYYY-MM-DD) - Last update date
+    //
+    // Collection: prs
+    // Document ID: {prId}
+    // Fields:
+    //   - uid: string (required, immutable) - Owner UID
+    //   - exerciseId: string (required, immutable) - Exercise ID
+    //   - exerciseName: string (required) - Exercise Name
+    //   - weight: number (required) - Max weight
+    //   - date: string (required, format: YYYY-MM-DD) - Date achieved
+    //
+    // Collection: goals
+    // Document ID: {goalId}
+    // Fields:
+    //   - uid: string (required, immutable) - Owner UID
+    //   - id: string (required, immutable) - Goal ID
+    //   - name: string (required, max 100 chars) - Goal name
+    //   - type: string (required) - Goal type
+    //   - startVal: number (required) - Start value
+    //   - targetVal: number (required) - Target value
+    //   - currentVal: number (required) - Current value
+    //   - dateStart: string (required, format: YYYY-MM-DD) - Start date
+    //   - dateEnd: string (optional, format: YYYY-MM-DD) - End date
+    //   - notes: string (optional, max 1000 chars) - Notes
+    //   - done: bool (required) - Status
+    //   - createdAt: number (required, immutable) - Timestamp
+    //
+    // Collection: progress_images
+    // Document ID: {imageId}
+    // Fields:
+    //   - uid: string (required, immutable) - Owner UID
+    //   - id: string (required, immutable) - Image ID
+    //   - url: string (required, max 2MB) - Image data
+    //   - date: string (required, format: YYYY-MM-DD) - Date
+    //   - weight: string (optional) - Weight
+    //   - learning: string (optional, max 1000 chars) - Notes
+    //   - annotations: list (optional) - Annotations
     //
     // ===============================================================
 
     // ===============================================================
     // Helper Functions
     // ===============================================================
-
+    
     function isAuthenticated() {
       return request.auth != null;
     }
@@ -35,47 +112,124 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
+    function isDocOwner(id) {
+      return isAuthenticated() && (
+        (resource != null && request.auth.uid == resource.data.uid) ||
+        (resource == null && id.matches("^" + request.auth.uid + "(_.*|$)"))
+      );
+    }
+
+    function isAdmin() {
+      let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid));
+      return isAuthenticated() && 
+        ((userDoc != null && userDoc.data.role == 'admin') ||
+         (request.auth.token.email == "mil0803r@gmail.com" && request.auth.token.email_verified == true));
+    }
+
     function isValidEmail(email) {
       return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
     }
 
     function isValidDateString(dateStr) {
-      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
-    }
-
-    function hasOnlyAllowedFields(fields) {
-      return request.resource.data.keys().hasOnly(fields);
-    }
-
-    function hasRequiredFields(fields) {
-      return request.resource.data.keys().hasAll(fields);
-    }
-
-    function isAdmin() {
-      return isAuthenticated() &&
-        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
-          (request.auth.token.email == "mil0803r@gmail.com" && request.auth.token.email_verified == true));
+      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}$");
     }
 
     // ===============================================================
     // Domain Validators
     // ===============================================================
 
-    function isValidUserProfile(data) {
-      return hasOnlyAllowedFields(['uid', 'email', 'name', 'plan', 'currentWeek', 'workoutRoutine', 'onboarded', 'stats', 'settings', 'dailyStats', 'createdAt', 'role']) &&
-             hasRequiredFields(['uid', 'email', 'onboarded', 'createdAt']) &&
-             data.uid is string && data.uid == request.auth.uid &&
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'bodyType', 'plan', 'units', 'createdAt']) &&
+             data.uid == request.auth.uid &&
              isValidEmail(data.email) &&
-             isValidDateString(data.createdAt) &&
-             data.onboarded is bool &&
-             (!('name' in data) || (data.name is string && data.name.size() < 100)) &&
-             (!('plan' in data) || (data.plan in ['basic', 'premium'])) &&
-             (!('currentWeek' in data) || (data.currentWeek is number)) &&
-             (!('workoutRoutine' in data) || (data.workoutRoutine is list)) &&
-             (!('stats' in data) || (data.stats is map)) &&
-             (!('settings' in data) || (data.settings is map)) &&
-             (!('dailyStats' in data) || (data.dailyStats is map)) &&
-             (!('role' in data) || (data.role == 'user' || isAdmin()));
+             data.bodyType in ['ecto', 'meso'] &&
+             data.plan in ['basic', 'premium'] &&
+             data.units in ['kg', 'lb'] &&
+             data.createdAt is timestamp &&
+             (!('geminiKey' in data) || data.geminiKey is string) &&
+             (!('openaiKey' in data) || data.openaiKey is string);
+    }
+
+    function isValidProgress(data) {
+      return data.keys().hasAll(['uid', 'exerciseKey', 'completed', 'date', 'bodyType']) &&
+             data.uid == request.auth.uid &&
+             data.bodyType in ['ecto', 'meso'] &&
+             data.exerciseKey is string && data.exerciseKey.size() < 100 &&
+             data.completed is bool &&
+             isValidDateString(data.date);
+    }
+
+    function isValidWorkout(data) {
+      return data.keys().hasAll(['uid', 'day', 'groups', 'bodyType']) &&
+             data.uid == request.auth.uid &&
+             data.day is string &&
+             data.bodyType in ['ecto', 'meso'] &&
+             data.groups is list && data.groups.size() <= 10;
+    }
+
+    function isValidReminder(data) {
+      return data.keys().hasAll(['uid', 'id', 'on', 'name', 'time', 'msg', 'icon', 'repeat']) &&
+             data.uid == request.auth.uid &&
+             data.id is string && data.id.size() < 100 &&
+             data.on is bool &&
+             data.name is string && data.name.size() < 100 &&
+             data.time is string && data.time.matches("^\\d{2}:\\d{2}$") &&
+             (!('date' in data) || isValidDateString(data.date)) &&
+             data.repeat in ['once', 'daily'] &&
+             data.msg is string && data.msg.size() < 500 &&
+             data.icon is string &&
+             (!('notified' in data) || data.notified is bool);
+    }
+
+    function isValidHydration(data) {
+      return data.keys().hasAll(['uid', 'date', 'count', 'target']) &&
+             data.uid == request.auth.uid &&
+             isValidDateString(data.date) &&
+             data.count is number && data.count >= 0 &&
+             data.target is number && data.target > 0;
+    }
+
+    function isValidStreak(data) {
+      return data.keys().hasAll(['uid', 'current', 'lastUpdate']) &&
+             data.uid == request.auth.uid &&
+             data.current is number && data.current >= 0 &&
+             isValidDateString(data.lastUpdate);
+    }
+
+    function isValidPR(data) {
+      return data.keys().hasAll(['uid', 'exerciseId', 'exerciseName', 'weight', 'date']) &&
+             data.uid == request.auth.uid &&
+             data.exerciseId is string &&
+             data.exerciseName is string &&
+             data.weight is number && data.weight >= 0 &&
+             isValidDateString(data.date);
+    }
+
+    function isValidGoal(data) {
+      return data.keys().hasAll(['uid', 'id', 'name', 'type', 'startVal', 'targetVal', 'currentVal', 'dateStart', 'done', 'createdAt']) &&
+             data.uid == request.auth.uid &&
+             data.id is string &&
+             data.name is string && data.name.size() < 100 &&
+             data.type is string &&
+             data.startVal is number &&
+             data.targetVal is number &&
+             data.currentVal is number &&
+             isValidDateString(data.dateStart) &&
+             (!('dateEnd' in data) || data.dateEnd == "" || isValidDateString(data.dateEnd)) &&
+             (!('notes' in data) || data.notes is string && data.notes.size() < 1000) &&
+             data.done is bool &&
+             data.createdAt is number;
+    }
+
+    function isValidProgressImage(data) {
+      return data.keys().hasAll(['uid', 'id', 'url', 'date']) &&
+             data.uid == request.auth.uid &&
+             data.id is string &&
+             data.url is string && data.url.size() < 2097152 && // 2MB limit for base64
+             isValidDateString(data.date) &&
+             (!('weight' in data) || data.weight is string) &&
+             (!('learning' in data) || data.learning is string && data.learning.size() < 1000) &&
+             (!('annotations' in data) || data.annotations is list);
     }
 
     // ===============================================================
@@ -84,30 +238,91 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read: if isOwner(userId) || isAdmin();
-      allow create: if isOwner(userId) && isValidUserProfile(request.resource.data);
-      allow update: if (isOwner(userId) && isValidUserProfile(request.resource.data) && 
-                       (!('uid' in resource.data) || request.resource.data.uid == resource.data.uid) &&
-                       (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) &&
-                       (!('role' in resource.data) || request.resource.data.role == resource.data.role || isAdmin())) || isAdmin();
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data) && 
+                      request.resource.data.uid == resource.data.uid &&
+                      request.resource.data.email == resource.data.email &&
+                      request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if isAdmin();
+    }
 
-      match /history/{historyId} {
-        allow read: if isOwner(userId) || isAdmin();
-        allow create: if isOwner(userId) && request.resource.data.userId == userId;
-        allow update: if isOwner(userId) && request.resource.data.userId == userId;
-        allow delete: if isOwner(userId) || isAdmin();
-      }
+    match /progress/{progressId} {
+      allow read: if isDocOwner(progressId) || isAdmin();
+      allow create: if isAuthenticated() && isValidProgress(request.resource.data);
+      allow update: if isDocOwner(progressId) && isValidProgress(request.resource.data) &&
+                      request.resource.data.uid == resource.data.uid &&
+                      request.resource.data.exerciseKey == resource.data.exerciseKey &&
+                      request.resource.data.date == resource.data.date &&
+                      request.resource.data.bodyType == resource.data.bodyType;
+      allow delete: if isDocOwner(progressId) || isAdmin();
+    }
 
-      match /records/{recordId} {
-        allow read: if isOwner(userId) || isAdmin();
-        allow create: if isOwner(userId) && request.resource.data.userId == userId;
-        allow update: if isOwner(userId) && request.resource.data.userId == userId;
-        allow delete: if isOwner(userId) || isAdmin();
-      }
+    match /workouts/{workoutId} {
+      allow read: if isDocOwner(workoutId) || isAdmin();
+      allow create: if isAuthenticated() && isValidWorkout(request.resource.data);
+      allow update: if isDocOwner(workoutId) && isValidWorkout(request.resource.data) &&
+                      request.resource.data.uid == resource.data.uid &&
+                      request.resource.data.day == resource.data.day &&
+                      request.resource.data.bodyType == resource.data.bodyType;
+      allow delete: if isDocOwner(workoutId) || isAdmin();
+    }
+
+    match /reminders/{reminderId} {
+      allow read: if isDocOwner(reminderId) || isAdmin();
+      allow create: if isAuthenticated() && isValidReminder(request.resource.data);
+      allow update: if isDocOwner(reminderId) && isValidReminder(request.resource.data) &&
+                      request.resource.data.uid == resource.data.uid &&
+                      request.resource.data.id == resource.data.id;
+      allow delete: if isDocOwner(reminderId) || isAdmin();
+    }
+
+    match /hydration/{hydrationId} {
+      allow read: if isDocOwner(hydrationId) || isAdmin();
+      allow create: if isAuthenticated() && isValidHydration(request.resource.data);
+      allow update: if isDocOwner(hydrationId) && isValidHydration(request.resource.data) &&
+                      request.resource.data.uid == resource.data.uid &&
+                      request.resource.data.date == resource.data.date;
+      allow delete: if isDocOwner(hydrationId) || isAdmin();
+    }
+
+    match /streaks/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && isValidStreak(request.resource.data);
+      allow update: if isOwner(userId) && isValidStreak(request.resource.data) &&
+                      request.resource.data.uid == resource.data.uid;
+      allow delete: if isAdmin();
+    }
+
+    match /prs/{prId} {
+      allow read: if isDocOwner(prId) || isAdmin();
+      allow create: if isAuthenticated() && isValidPR(request.resource.data);
+      allow update: if isDocOwner(prId) && isValidPR(request.resource.data) &&
+                      request.resource.data.uid == resource.data.uid &&
+                      request.resource.data.exerciseId == resource.data.exerciseId;
+      allow delete: if isDocOwner(prId) || isAdmin();
+    }
+
+    match /goals/{goalId} {
+      allow read: if isDocOwner(goalId) || isAdmin();
+      allow create: if isAuthenticated() && isValidGoal(request.resource.data);
+      allow update: if isDocOwner(goalId) && isValidGoal(request.resource.data) &&
+                      request.resource.data.uid == resource.data.uid &&
+                      request.resource.data.id == resource.data.id &&
+                      request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isDocOwner(goalId) || isAdmin();
+    }
+
+    match /progress_images/{imageId} {
+      allow read: if isDocOwner(imageId) || isAdmin();
+      allow create: if isAuthenticated() && isValidProgressImage(request.resource.data);
+      allow update: if isDocOwner(imageId) && isValidProgressImage(request.resource.data) &&
+                      request.resource.data.uid == resource.data.uid &&
+                      request.resource.data.id == resource.data.id;
+      allow delete: if isDocOwner(imageId) || isAdmin();
     }
 
     // Default deny
-    match /{path=**} {
+    match /{document=**} {
       allow read, write: if false;
     }
   }

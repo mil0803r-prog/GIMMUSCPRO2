@@ -1,5 +1,7 @@
 {
-  "name": "Gim Musc Pro",
-  "description": "Aplicación premium de entrenamiento inteligente enfocada en ganancia de masa muscular y transformación física.",
-  "requestFramePermissions": []
+  "name": "MUSC GIM PRO",
+  "description": "Aplicación de entrenamiento especializada para ectomorfos y mesomorfos con coach IA, seguimiento de metas y recordatorios profesionales.",
+  "requestFramePermissions": [
+    "camera"
+  ]
 }

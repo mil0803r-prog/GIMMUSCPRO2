@@ -1,73 +1,104 @@
-export type Level = 'Principiante' | 'Intermedio' | 'Avanzado';
 export type Plan = 'basic' | 'premium';
+export type BodyType = 'ecto' | 'meso';
+
+export type Day = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
 
 export interface Exercise {
   id: string;
   name: string;
-  sets: number;
-  reps: string;
-  weight?: number;
-  unit?: string;
-  completed: boolean;
-  category?: string;
-  isExtra?: boolean;
-  image?: string;
+  sets: string;
+  reps?: string;
+  muscle?: string;
+  pr?: number; // Personal Record (weight)
+  restTime?: number; // Rest time in seconds
 }
 
-export interface WorkoutDay {
-  id: string;
-  title: string;
+export interface WorkoutGroup {
+  name: string;
   exercises: Exercise[];
 }
 
-export interface UserSettings {
-  workoutTime: string;
-  remindersEnabled: boolean;
-  alarmEnabled: boolean;
-  reminderFrequency: 'daily' | 'workout-days';
+export interface Workout {
+  groups: WorkoutGroup[];
 }
 
-export interface UserState {
+export type GoalType = 'weight' | 'muscle' | 'fat' | 'days' | 'custom';
+
+export interface Goal {
+  id: string;
   name: string;
-  plan: Plan;
-  currentWeek: number;
-  workoutRoutine: WorkoutDay[];
-  onboarded: boolean;
-  stats: {
-    sessions: number;
-    streak: number;
-    achievements: number;
-    xp: number;
-  };
-  dailyStats?: {
-    water: number;
-    calories: number;
-    steps: number;
-  };
-  settings?: UserSettings;
-  createdAt?: string;
+  type: GoalType;
+  startVal: number;
+  targetVal: number;
+  currentVal: number;
+  dateStart: string;
+  dateEnd: string;
+  notes?: string;
+  done: boolean;
+  createdAt: number;
+}
+
+export interface Reminder {
+  id: string;
+  on: boolean;
+  name: string;
+  time: string; // HH:mm
+  date?: string; // YYYY-MM-DD
+  repeat: 'once' | 'daily';
+  msg: string;
+  icon: string;
+  notified?: boolean;
 }
 
 export interface Message {
-  role: 'user' | 'model';
-  text: string;
+  role: 'user' | 'assistant';
+  content: string;
+  time: string;
 }
 
-export interface WorkoutHistory {
-  id?: string;
-  userId: string;
-  date: string; // YYYY-MM-DD
-  dayId: string;
-  completedExercises: string[]; // IDs of exercises
-  isFinished?: boolean;
-  timestamp: string;
+export interface Annotation {
+  id: string;
+  text: string;
+  x: number; // percentage 0-100
+  y: number; // percentage 0-100
+  fontSize: number;
+}
+
+export interface ProgressImage {
+  id: string;
+  url: string;
+  date: string;
+  weight?: string;
+  learning?: string;
+  annotations: Annotation[];
+}
+
+export interface ExerciseGuide {
+  muscles: string[];
+  cues: {
+    inicio: string[];
+    ejecucion: string[];
+    error: string[];
+  };
+}
+
+export interface Hydration {
+  uid: string;
+  date: string;
+  count: number;
+  target: number;
+}
+
+export interface Streak {
+  uid: string;
+  current: number;
+  lastUpdate: string;
 }
 
 export interface PersonalRecord {
-  id?: string;
-  userId: string;
+  uid: string;
+  exerciseId: string;
   exerciseName: string;
-  value: number;
-  unit: string;
+  weight: number;
   date: string;
 }
